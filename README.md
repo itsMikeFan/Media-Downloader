@@ -17,8 +17,8 @@ Download Instagram reels, YouTube videos and Spotify songs with one hotkey. Open
 Requires Python 3.10+ on Windows.
 
 ```powershell
-git clone <this repo>
-cd MediaDownloader
+git clone https://github.com/itsMikeFan/EasyLoader.git
+cd EasyLoader
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run.py
@@ -95,3 +95,7 @@ media_downloader/
 ```
 
 Please only download content you have the right to download, and respect each site's terms of service.
+
+## License
+
+[MIT](LICENSE)
