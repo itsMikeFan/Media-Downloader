@@ -1,0 +1,113 @@
+/* Filled in by ui/theme.py: every $name is a theme token. */
+* {
+    font-family: "Segoe UI Variable Text", "Segoe UI";
+    font-size: 10pt;
+    color: $text;
+    outline: none;
+}
+QMainWindow, QWidget#root, QStackedWidget, QScrollArea, QWidget#page, QWidget#scrollBody { background: $bg; }
+QToolTip { background: $surface_2; color: $text; border: 1px solid $border; padding: 4px 8px; border-radius: 6px; }
+
+/* Sidebar */
+QFrame#sidebar { background: $surface; border-right: 1px solid $border; }
+QToolButton#navButton {
+    font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 16pt;
+    color: $text_muted; background: transparent; border: none; border-radius: 10px;
+    min-width: 44px; min-height: 44px; max-width: 44px; max-height: 44px;
+}
+QToolButton#navButton:hover { background: $surface_2; color: $text; }
+QToolButton#navButton:checked { background: $accent_soft; color: $accent; }
+QToolButton#navButton:focus { border: 2px solid $accent; }
+QLabel#logo { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 18pt; color: $accent; }
+
+/* Text */
+QLabel#pageTitle { font-size: 18pt; font-weight: 600; }
+QLabel#sectionTitle { font-size: 11pt; font-weight: 600; }
+QLabel#muted, QLabel#cardMeta { color: $text_muted; }
+QLabel#cardTitle { font-weight: 600; font-size: 10.5pt; }
+QLabel#siteBadge { background: $surface_2; color: $text_muted; border-radius: 8px; padding: 2px 8px; font-size: 8.5pt; }
+QLabel#statusGood { color: $success; font-weight: 600; }
+QLabel#statusWarn { color: $warning; font-weight: 600; }
+QLabel#statusBad { color: $danger; font-weight: 600; }
+QLabel#errorText { color: $danger; }
+QLabel#icon { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 28pt; color: $text_muted; }
+QLabel#thumb { background: $surface_2; border-radius: 8px; color: $text_muted;
+    font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 18pt; }
+
+/* Cards */
+QFrame#card { background: $surface; border: 1px solid $border; border-radius: 12px; }
+QFrame#dropZone { background: $surface; border: 2px dashed $border; border-radius: 12px; }
+QFrame#dropZone[active="true"] { border-color: $accent; background: $accent_soft; }
+QFrame#warningBox { background: $surface_2; border-left: 3px solid $warning; border-radius: 8px; }
+
+/* Inputs */
+QLineEdit, QComboBox, QSpinBox, QKeySequenceEdit {
+    background: $surface_2; border: 1px solid $border; border-radius: 8px; padding: 7px 10px;
+    selection-background-color: $accent; selection-color: $on_accent;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid $accent; }
+QLineEdit#linkInput { font-size: 11pt; padding: 10px 14px; border-radius: 10px; }
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox { padding-right: 28px; }
+QComboBox::down-arrow { image: url("$arrow_icon"); width: 10px; height: 6px; margin-right: 10px; }
+QComboBox QAbstractItemView { background: $surface_2; border: 1px solid $border; border-radius: 8px;
+    selection-background-color: $accent_soft; selection-color: $text; padding: 4px; outline: none; }
+QSpinBox::up-button, QSpinBox::down-button { width: 0; border: none; }
+
+/* Buttons */
+QPushButton {
+    background: $surface_2; border: 1px solid $border; border-radius: 8px; padding: 7px 14px;
+}
+QPushButton:hover { border-color: $accent; }
+QPushButton:pressed { background: $border; }
+QPushButton:focus { border: 2px solid $accent; }
+QPushButton:disabled { color: $text_muted; }
+QPushButton#primary { background: $accent; color: $on_accent; border: none; font-weight: 600; padding: 8px 18px; }
+QPushButton#primary:hover { background: $accent_hover; }
+QPushButton#primary:pressed { background: $accent_pressed; }
+QPushButton#primary:focus { border: 2px solid $text; }
+QPushButton#danger { color: $danger; }
+QPushButton#danger:hover { border-color: $danger; }
+QToolButton#iconButton {
+    font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 11pt;
+    background: transparent; border: 1px solid transparent; border-radius: 8px; min-width: 32px; min-height: 32px;
+    color: $text_muted;
+}
+QToolButton#iconButton:hover { background: $surface_2; color: $text; border-color: $border; }
+QToolButton#iconButton:focus { border: 2px solid $accent; }
+QToolButton#chip { background: $surface_2; border: 1px solid $border; border-radius: 12px; padding: 3px 10px; }
+QToolButton#chip:hover { border-color: $accent; }
+QToolButton#chip:checked { border: 2px solid $text; }
+QToolButton#swatch { border: 2px solid transparent; border-radius: 14px; min-width: 24px; min-height: 24px; max-width: 24px; max-height: 24px; }
+QToolButton#swatch:checked { border: 2px solid $text; }
+
+QCheckBox { spacing: 10px; }
+QCheckBox::indicator { width: 36px; height: 20px; image: url("$switch_off"); }
+QCheckBox::indicator:checked { image: url("$switch_on"); }
+QCheckBox:focus { color: $accent; }
+
+/* Progress */
+QProgressBar { background: $surface_2; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; text-align: center; color: transparent; }
+QProgressBar::chunk { background: $accent; border-radius: 3px; }
+QProgressBar[state="done"]::chunk { background: $success; }
+QProgressBar[state="failed"]::chunk { background: $danger; }
+
+/* Lists and scrollbars */
+QTreeWidget { background: $surface; border: 1px solid $border; border-radius: 12px; padding: 4px; alternate-background-color: $surface_2; }
+QTreeWidget::item { padding: 6px 4px; border: none; }
+QTreeWidget::item:selected { background: $accent_soft; color: $text; }
+QHeaderView::section { background: $surface; color: $text_muted; border: none; border-bottom: 1px solid $border; padding: 6px; font-weight: 600; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: $border; border-radius: 4px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: $text_muted; }
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { height: 0; background: none; }
+
+QMenu { background: $surface_2; border: 1px solid $border; border-radius: 8px; padding: 4px; }
+QMenu::item { padding: 6px 18px; border-radius: 6px; }
+QMenu::item:selected { background: $accent_soft; }
+QMessageBox, QDialog { background: $surface; }
+
+/* Toast */
+QFrame#toast { background: $surface_2; border: 1px solid $border; border-radius: 10px; }
+QFrame#toast[kind="error"] { border-left: 3px solid $danger; }
+QFrame#toast[kind="ok"] { border-left: 3px solid $success; }

@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+*.spec
+
+# Bundled binaries (download them yourself, see README)
+ffmpeg/
+*.exe
+
+# Never commit login cookies or personal data
+cookies*.txt
+*_cookies.txt
+settings.json
+history.db
+*.log
+
+# IDEs
+.idea/
+.vscode/
