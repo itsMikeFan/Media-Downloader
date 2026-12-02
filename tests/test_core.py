@@ -108,5 +108,19 @@ class SpotifyMatchTests(unittest.TestCase):
         self.assertEqual(pick_best(entries, "Song", "Artist", 180)["channel"], "Artist - Topic")
 
 
+class HotkeyParseTests(unittest.TestCase):
+    def test_parses_settings_and_qt_formats(self):
+        from media_downloader.integrations.hotkey import MOD_CONTROL, MOD_SHIFT, parse_hotkey
+        self.assertEqual(parse_hotkey("f9"), (0, 0x78))
+        self.assertEqual(parse_hotkey("Ctrl+Shift+D"), (MOD_CONTROL | MOD_SHIFT, ord("D")))
+        self.assertEqual(parse_hotkey("ctrl+pgdown"), (MOD_CONTROL, 0x22))
+
+    def test_rejects_bad_combos(self):
+        from media_downloader.integrations.hotkey import parse_hotkey
+        for bad in ("", "ctrl", "hyper+x", "ctrl+§"):
+            with self.assertRaises(ValueError):
+                parse_hotkey(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,12 @@ Download Instagram reels, YouTube videos and Spotify songs with one hotkey. Open
 
 ## Install
 
+### Download (recommended)
+
+Get **MediaDownloader-win64.zip** from the [latest release](https://github.com/itsMikeFan/EasyLoader/releases/latest), unzip it anywhere (for example `%LOCALAPPDATA%\Programs\MediaDownloader`) and run `MediaDownloader.exe`. ffmpeg is included.
+
+**Updates are automatic.** The app checks GitHub at start and twice a day. When a new version is out it says so; click **Download and install**, and it installs when you quit (or click **Restart now**). Each download is checked against its published SHA-256 before anything is replaced, and your settings, cookies and history are kept. Turn checking off under **About → Updates**.
+
 ### From source
 
 Requires Python 3.10+ on Windows.
@@ -32,7 +38,24 @@ py -m venv .venv
 .\build.ps1
 ```
 
-This produces `dist\MediaDownloader\MediaDownloader.exe`. If an `ffmpeg\` folder exists, it is bundled too.
+This runs the tests, then produces `dist\MediaDownloader\MediaDownloader.exe` and the release files `dist\MediaDownloader-win64.zip` + `.sha256`. If an `ffmpeg\` folder exists, it is bundled too.
+
+### Releases
+
+Every push to `main` that changes the app is built by GitHub Actions (`.github/workflows/release.yml`) and published as release `v2.0.<build number>`. Installed copies then update themselves. To start a new minor or major series, change `__version__` in `media_downloader/__init__.py` (for example to `2.1.0`); the last number is always the build number. Every Monday the workflow also republishes if a newer yt-dlp is out, so downloads keep working without code changes.
+
+The released app bundles ffmpeg from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), which is licensed under the GPL; its licence is included as `ffmpeg\LICENSE.txt`.
+
+### "Windows protected your PC" or an antivirus warning
+
+The `.exe` isn't code-signed. Like many apps packaged with PyInstaller, it can be flagged by Windows SmartScreen or by some antivirus engines' machine-learning scans, with generic names such as `Trojan:Win32/Bearfoos!ml`. These are false positives. The app:
+
+- uses Windows' standard `RegisterHotKey` for the hotkey, so it's told only when that one key combination is pressed and never sees other keystrokes;
+- sends Ctrl+L, Ctrl+C, Esc to your browser **only when you press the hotkey**, to copy the page address (you can turn this off in Settings);
+- adds itself to Windows startup only if you turn on "Start with Windows";
+- connects only to the sites a download needs: the site itself, its thumbnail and video servers, and for Spotify links, Spotify's public track page and a YouTube search.
+
+All of the source is in this repository. If you'd rather not run the `.exe`, run from source as shown above, which isn't affected.
 
 ## Logging in (cookies)
 
@@ -78,7 +101,7 @@ Tokens: `bg`, `surface`, `surface_2`, `border`, `text`, `text_muted`, `accent`, 
 
 ## When downloads fail
 
-Sites change often, and old yt-dlp versions stop working. Click **About → Update yt-dlp** (from source), or download the latest release (`.exe`). Failed downloads also show a fix button on the download card when the app recognises the cause: **Add cookies**, **Update yt-dlp** or **Get ffmpeg**.
+Sites change often, and old yt-dlp versions stop working. The released app gets a new yt-dlp through its automatic updates (or **About → Check now**); from source, click **About → Update yt-dlp**. Failed downloads also show a fix button on the download card when the app recognises the cause: **Add cookies**, **Update yt-dlp** or **Get ffmpeg**.
 
 ## Development
 

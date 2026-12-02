@@ -1,0 +1,86 @@
+# Builds Media Downloader on Windows. Pull requests: build + tests only. Pushes to main: also publish a
+# GitHub Release (v2.0.<run number>) with MediaDownloader-win64.zip and its SHA-256, which the app's
+# updater installs. A weekly run republishes when a newer yt-dlp is out, since old yt-dlp versions stop working.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    paths: ["media_downloader/**", "run.py", "requirements.txt", "build.ps1", "packaging/**", ".github/workflows/release.yml"]
+  pull_request:
+    paths: ["media_downloader/**", "run.py", "requirements.txt", "build.ps1", "packaging/**", "tests/**", ".github/workflows/release.yml"]
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC: pick up new yt-dlp releases
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen  # no screen on the build server
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Skip the weekly run if yt-dlp hasn't changed
+        id: fresh
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $latest = (Invoke-RestMethod https://pypi.org/pypi/yt-dlp/json).info.version
+          $body = gh release view --json body --jq .body 2>$null
+          $skip = [bool]($body -and $body.Contains("yt-dlp $latest"))
+          "skip=$($skip.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "yt-dlp $latest; already released: $skip"
+
+      - name: Stamp version
+        if: steps.fresh.outputs.skip != 'true'
+        run: |
+          $base = (Select-String -Path media_downloader/__init__.py -Pattern '^__version__ = "(\d+\.\d+)\.' ).Matches[0].Groups[1].Value
+          $v = "$base.${{ github.run_number }}"
+          (Get-Content media_downloader/__init__.py) -replace '^__version__ = .*', "__version__ = `"$v`"" |
+              Set-Content media_downloader/__init__.py
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Get ffmpeg
+        if: steps.fresh.outputs.skip != 'true'
+        run: |
+          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg-src
+          New-Item -ItemType Directory -Force ffmpeg | Out-Null
+          Get-ChildItem ffmpeg-src -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination ffmpeg
+          Get-ChildItem ffmpeg-src -Recurse -Filter LICENSE* | Select-Object -First 1 | Copy-Item -Destination ffmpeg/LICENSE.txt
+          Get-ChildItem ffmpeg
+
+      - name: Build and test
+        if: steps.fresh.outputs.skip != 'true'
+        run: ./build.ps1 -Python python
+
+      - uses: actions/upload-artifact@v4
+        if: steps.fresh.outputs.skip != 'true'
+        with:
+          name: MediaDownloader-${{ env.VERSION }}
+          path: dist/MediaDownloader-win64.zip*
+
+      - name: Publish release
+        if: steps.fresh.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ytdlp = (python -c "import yt_dlp; print(yt_dlp.version.__version__)").Trim()
+          $notes = "Includes yt-dlp $ytdlp.`n`nDownload **MediaDownloader-win64.zip**, unzip it anywhere and run MediaDownloader.exe. Installed copies update themselves."
+          gh release create "v$env:VERSION" dist/MediaDownloader-win64.zip dist/MediaDownloader-win64.zip.sha256 `
+            --title "Media Downloader $env:VERSION" --notes "$notes" --latest

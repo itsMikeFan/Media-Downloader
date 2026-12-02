@@ -261,10 +261,25 @@ class Toast(QFrame):
         self.text = label("", wrap=True)
         self.text.setMaximumWidth(360)
         lay.addWidget(self.text)
+        self.action_btn = QPushButton()
+        self.action_btn.setObjectName("primary")
+        self.action_btn.setCursor(Qt.PointingHandCursor)
+        self.action_btn.clicked.connect(self._run_action)
+        lay.addWidget(self.action_btn)
+        self.action = None
         self.timer = QTimer(self, singleShot=True, timeout=self.hide)
         self.hide()
 
-    def show_message(self, text: str, kind: str = "info", ms: int = 4000) -> None:
+    def _run_action(self):
+        self.hide()
+        if self.action:
+            self.action()
+
+    def show_message(self, text: str, kind: str = "info", ms: int = 4000,
+                     action_text: str = "", action=None) -> None:
+        self.action = action
+        self.action_btn.setText(action_text)
+        self.action_btn.setVisible(bool(action_text and action))
         self.text.setText(text)
         self.setProperty("kind", kind)
         repolish(self)

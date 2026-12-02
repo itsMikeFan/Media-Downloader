@@ -2,13 +2,13 @@
 
 import os
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
                                QMainWindow, QMenu, QMessageBox, QStackedWidget, QSystemTrayIcon,
                                QToolButton, QVBoxLayout, QWidget)
 
-from .. import APP_TITLE
+from .. import APP_TITLE, updater
 from ..core.detect import find_url, find_urls
 from ..core.history import History
 from ..core.settings import Settings
@@ -28,6 +28,24 @@ NAV = [  # (glyph, tooltip)
     (Icon.INFO, "About"),
 ]
 DOWNLOADS, HISTORY, ACCOUNTS, SETTINGS, ABOUT = range(5)
+
+
+class _Task(QThread):
+    """Runs fn(task) off the UI thread; fn may emit task.progress and should honour task.cancel."""
+    ok = Signal(object)
+    failed = Signal(str)
+    progress = Signal(int, int)
+
+    def __init__(self, fn, parent):
+        super().__init__(parent)
+        self.fn = fn
+        self.cancel = False
+
+    def run(self):
+        try:
+            self.ok.emit(self.fn(self))
+        except Exception as e:  # shown to the user; the app keeps running on the current version
+            self.failed.emit(str(e) or e.__class__.__name__)
 
 
 class MainWindow(QMainWindow):
@@ -81,6 +99,17 @@ class MainWindow(QMainWindow):
         self.apply_theme()
         self.register_hotkey()
         self.downloads.link.setFocus()
+
+        # Updates: check shortly after start, then twice a day for copies that live in the tray.
+        self.update_task = None
+        self.update_info = None
+        self.pending_update = None
+        self.restart_after_update = False
+        updater.cleanup()
+        QTimer.singleShot(5000, lambda: self.check_updates(quiet=True, auto=True))
+        self.update_timer = QTimer(self, interval=12 * 3600 * 1000,
+                                   timeout=lambda: self.check_updates(quiet=True, auto=True))
+        self.update_timer.start()
 
     animate = system.animations_enabled()  # off when Windows "Animation effects" is off
 
@@ -143,9 +172,9 @@ class MainWindow(QMainWindow):
             anim.finished.connect(lambda: page.setGraphicsEffect(None))
             anim.start(QPropertyAnimation.DeleteWhenStopped)
 
-    def toast(self, text: str, kind: str = "info", ms: int = 4000) -> None:
+    def toast(self, text: str, kind: str = "info", ms: int = 4000, action_text: str = "", action=None) -> None:
         if self.isVisible() and not self.isMinimized():
-            self.toast_widget.show_message(text, kind, ms)
+            self.toast_widget.show_message(text, kind, ms, action_text, action)
         elif self.tray and self.settings.notifications:
             icon = QSystemTrayIcon.Critical if kind == "error" else QSystemTrayIcon.Information
             self.tray.showMessage(APP_TITLE, text, icon, ms)
@@ -301,7 +330,87 @@ class MainWindow(QMainWindow):
             self.go(ABOUT)
         elif action == "update":
             self.go(ABOUT)
-            self.about.update_ytdlp()
+            if updater.can_update():
+                self.check_updates()  # a new app build ships the newest yt-dlp
+            else:
+                self.about.update_ytdlp()
+
+    # ---------- app updates ----------
+    def _run_update_task(self, fn, on_ok, on_failed) -> None:
+        self.update_task = _Task(fn, self)
+        self.update_task.ok.connect(on_ok)
+        self.update_task.failed.connect(on_failed)
+        self.update_task.progress.connect(lambda done, total: self.about.set_update_state(
+            "downloading", percent=int(done * 100 / total) if total else None))
+        self.update_task.finished.connect(lambda: setattr(self, "update_task", None))
+        self.update_task.start()
+
+    def check_updates(self, quiet: bool = False, auto: bool = False) -> None:
+        if auto and not self.settings.auto_update:
+            return
+        if not updater.can_update():
+            if not quiet:
+                self.toast("Updates install only in the built app (MediaDownloader.exe). "
+                           "From source, use git pull.", ms=6000)
+            return
+        if self.pending_update:
+            if not quiet:
+                self._announce_ready()
+            return
+        if self.update_task:
+            return
+        self.about.set_update_state("checking")
+
+        def found(info):
+            self.update_info = info
+            if info:
+                self.about.set_update_state("available", version=info["version"])
+                self.toast(f"Media Downloader {info['version']} is available.", ms=30000,
+                           action_text="Update", action=self.download_update)
+            else:
+                self.about.set_update_state("current")
+                if not quiet:
+                    self.toast("Media Downloader is up to date.")
+
+        def failed(msg):
+            self.about.set_update_state("error", message=msg)
+            if not quiet:
+                self.toast(f"Couldn't check for updates: {msg}", "error", 8000)
+
+        self._run_update_task(lambda task: updater.check(), found, failed)
+
+    def download_update(self) -> None:
+        info = self.update_info
+        if not info or self.update_task or self.pending_update:
+            return
+        self.about.set_update_state("downloading", percent=0)
+
+        def work(task):
+            part = updater.app_dir() / (updater.ASSET + ".part")
+            updater.download(info, part, lambda d, t: task.progress.emit(d, t), stop=lambda: task.cancel)
+            return updater.unpack(part, updater.staging_dir())
+
+        def ready(staging):
+            self.pending_update = staging
+            self.about.set_update_state("ready", version=info["version"])
+            self._announce_ready()
+
+        def failed(msg):
+            self.about.set_update_state("error", message=msg)
+            self.toast(f"The update failed: {msg}", "error", 10000)
+
+        self._run_update_task(work, ready, failed)
+
+    def _announce_ready(self) -> None:
+        self.toast(f"Media Downloader {self.update_info['version']} is ready. It installs when you quit the app.",
+                   "ok", 60000, action_text="Restart now", action=self.restart_for_update)
+
+    def restart_for_update(self) -> None:
+        if not self.pending_update or not self._confirm_quit():
+            return
+        self.restart_after_update = True
+        self.quitting = True
+        self.close()
 
     # ---------- tray ----------
     def _tray(self) -> None:
@@ -354,6 +463,14 @@ class MainWindow(QMainWindow):
             return
         self.hotkey.unregister()
         self.tray.hide()
+        if self.update_task:
+            self.update_task.cancel = True
+            self.update_task.wait(3000)
+        if self.pending_update:
+            try:
+                updater.install(self.pending_update, restart=self.restart_after_update)
+            except OSError:
+                pass  # the current version keeps working; the next start offers the update again
         e.accept()
         QApplication.instance().quit()
 

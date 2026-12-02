@@ -27,6 +27,7 @@ class Settings:
     notifications: bool = True
     minimize_to_tray: bool = True
     start_with_windows: bool = False
+    auto_update: bool = True
 
     @classmethod
     def load(cls, path: Path = SETTINGS_FILE) -> "Settings":

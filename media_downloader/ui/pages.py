@@ -2,21 +2,21 @@
 
 import os
 import sys
-import threading
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
-                               QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QMenu,
-                               QMessageBox, QPushButton, QScrollArea, QSpinBox, QToolButton,
+                               QFileDialog, QFrame, QHBoxLayout, QHeaderView, QKeySequenceEdit,
+                               QLineEdit, QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSpinBox, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import APP_TITLE, REPO_URL, __version__
+from .. import APP_TITLE, REPO_URL, __version__, updater
 from ..core import cookies
 from ..core.detect import SITE_NAMES, find_url
 from ..paths import APP_DIR, COOKIES_FILE, USER_THEMES_DIR, FROZEN, ffmpeg_available
+from ..integrations.hotkey import parse_hotkey
 from .theme import ACCENT_PRESETS
 from .widgets import (DownloadCard, Icon, card, human_size, label, open_path, repolish,
                       setting_row, show_in_folder)
@@ -493,9 +493,35 @@ class AccountsPage(QScrollArea):
 
 
 # ---------------------------------------------------------------- Settings
-class SettingsPage(QScrollArea):
-    hotkey_recorded = Signal(str)
+class HotkeyEdit(QKeySequenceEdit):
+    """Records one key combination while this box has focus (normal in-window key events only)."""
+    focused = Signal()
+    done = Signal(str)  # 'ctrl+shift+d' style, the format the settings file uses
 
+    def __init__(self, combo: str):
+        super().__init__()
+        self.setMaximumSequenceLength(1)
+        self.set_combo(combo)
+        self.editingFinished.connect(self._finish)
+
+    def set_combo(self, combo: str):
+        self.blockSignals(True)
+        self.setKeySequence(QKeySequence("+".join(p.capitalize() for p in combo.split("+"))))
+        self.blockSignals(False)
+
+    def _finish(self):
+        self.done.emit(self.keySequence().toString(QKeySequence.PortableText).lower())
+
+    def focusInEvent(self, e):
+        self.focused.emit()
+        super().focusInEvent(e)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        self._finish()  # always re-registers, even if nothing new was pressed
+
+
+class SettingsPage(QScrollArea):
     def __init__(self, win):
         super().__init__()
         self.win = win
@@ -588,15 +614,15 @@ class SettingsPage(QScrollArea):
         hk = QWidget()
         hkl = QHBoxLayout(hk)
         hkl.setContentsMargins(0, 0, 0, 0)
-        self.hotkey = QLineEdit(s.hotkey)
-        self.hotkey.setFixedWidth(150)
-        self.hotkey.setAccessibleName("Global hotkey")
-        self.hotkey.editingFinished.connect(lambda: self._set_hotkey(self.hotkey.text()))
+        self.hotkey = HotkeyEdit(s.hotkey)
+        self.hotkey.setFixedWidth(170)
+        self.hotkey.setAccessibleName("Global hotkey. Click, then press the new key combination")
+        self.hotkey.focused.connect(self.win.hotkey.unregister)  # so pressing the current hotkey records it
+        self.hotkey.done.connect(self._hotkey_done)
         hkl.addWidget(self.hotkey)
-        self.record_btn = button("Record", self._record)
-        hkl.addWidget(self.record_btn)
-        self.hotkey_recorded.connect(self._recorded)
-        sc.addWidget(setting_row("Global hotkey", "Works while any app is focused", hk))
+        hkl.addWidget(button("Reset", lambda: self._hotkey_done("f9")))
+        sc.addWidget(setting_row("Global hotkey", "Click the box and press the keys. Works while any app is focused",
+                                 hk))
         self.grab = self._check(sc, "browser_grab", "Hotkey reads the link from the browser's address bar",
                                 "Off: the hotkey downloads the link on your clipboard instead")
         self.clip = self._check(sc, "clipboard_auto", "Download links as soon as I copy them",
@@ -662,31 +688,18 @@ class SettingsPage(QScrollArea):
                 b.setChecked(False)
             self._set_accent(c.name().upper())
 
-    def _set_hotkey(self, combo: str):
-        combo = combo.strip().lower()
-        if combo and combo != self.win.settings.hotkey:
-            self._set("hotkey", combo)
-
-    def _record(self):
-        self.record_btn.setText("Press keys…")
-        self.record_btn.setEnabled(False)
-
-        def worker():
-            try:
-                import keyboard
-                combo = keyboard.read_hotkey(suppress=False)
-            except Exception:
-                combo = ""
-            self.hotkey_recorded.emit(combo)
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _recorded(self, combo: str):
-        self.record_btn.setText("Record")
-        self.record_btn.setEnabled(True)
-        if combo:
-            self.hotkey.setText(combo)
-            self._set_hotkey(combo)
+    def _hotkey_done(self, combo: str):
+        combo = combo.strip().lower() or self.win.settings.hotkey  # cleared box: keep the saved one
+        try:
+            parse_hotkey(combo)
+        except ValueError as e:
+            self.win.toast(str(e), "error")
+            combo = self.win.settings.hotkey
+        self.hotkey.set_combo(combo)
+        if combo != self.win.settings.hotkey:
+            self._set("hotkey", combo)  # saves and re-registers
+        else:
+            self.win.register_hotkey()  # put the unchanged hotkey back
 
     def set_hotkey_status(self, ok: bool, text: str):
         self.hotkey_status.setText(text)
@@ -713,16 +726,43 @@ class AboutPage(QScrollArea):
                          0, Qt.AlignLeft)
         lay.addWidget(c)
 
+        # Updates
+        c, cl = card()
+        cl.addWidget(label("Updates", "sectionTitle"))
+        row = QHBoxLayout()
+        self.app_status = label("", wrap=True)
+        row.addWidget(self.app_status, 1)
+        self.app_action = primary("", self._app_action)
+        row.addWidget(self.app_action)
+        self.check_btn = button("Check now", lambda: self.win.check_updates())
+        row.addWidget(self.check_btn)
+        cl.addLayout(row)
+        self.app_progress = QProgressBar()
+        self.app_progress.setRange(0, 100)
+        self.app_progress.setVisible(False)
+        cl.addWidget(self.app_progress)
+        if updater.can_update():
+            auto = QCheckBox()
+            auto.setAccessibleName("Check for updates automatically")
+            auto.setChecked(win.settings.auto_update)
+            auto.toggled.connect(self._auto_toggled)
+            cl.addWidget(setting_row("Check for updates automatically",
+                                     "At start and twice a day. Updates install only when you agree.", auto))
+        self.set_update_state("idle")
+        lay.addWidget(c)
+
         c, cl = card()
         cl.addWidget(label("Components", "sectionTitle"))
         self.ytdlp = label("")
         self.update_btn = button("Update yt-dlp", self.update_ytdlp)
+        self.update_btn.setVisible(not FROZEN)  # the built app gets new yt-dlp versions through app updates
         row = QHBoxLayout()
         row.addWidget(self.ytdlp, 1)
         row.addWidget(self.update_btn)
         cl.addLayout(row)
-        self.update_note = label("Sites change often; when downloads start failing, update yt-dlp first.",
-                                 "muted", wrap=True)
+        self.update_note = label(
+            "Sites change often. New app versions always include the newest yt-dlp." if FROZEN else
+            "Sites change often; when downloads start failing, update yt-dlp first.", "muted", wrap=True)
         cl.addWidget(self.update_note)
         row = QHBoxLayout()
         self.ffmpeg = label("")
@@ -751,14 +791,44 @@ class AboutPage(QScrollArea):
         repolish(self.ffmpeg)
         self.ffmpeg_btn.setVisible(not ok)
 
+    # app updates
+    def _auto_toggled(self, on: bool):
+        self.win.settings.auto_update = on
+        self.win.save_settings()
+
+    def set_update_state(self, state: str, version: str = "", percent=None, message: str = ""):
+        self.update_state = state
+        if not updater.can_update():
+            text = "Running from source: update with git pull." if not FROZEN else \
+                "Automatic updates aren't set up for this build."
+        else:
+            text = {
+                "idle": f"You have version {__version__}.",
+                "checking": "Checking for updates…",
+                "current": f"You have the latest version ({__version__}).",
+                "available": f"Version {version} is available.",
+                "downloading": "Downloading the update…" + (f" {percent}%" if percent is not None else ""),
+                "ready": f"Version {version} is ready. It installs when you quit the app.",
+                "error": f"Update problem: {message}",
+            }[state]
+        self.app_status.setText(text)
+        self.app_status.setObjectName("statusBad" if state == "error" else "")
+        repolish(self.app_status)
+        self.app_action.setText({"available": "Download and install", "ready": "Restart now"}.get(state, ""))
+        self.app_action.setVisible(state in ("available", "ready"))
+        self.check_btn.setVisible(updater.can_update() and state in ("idle", "current", "error"))
+        self.app_progress.setVisible(state == "downloading")
+        if state == "downloading":
+            self.app_progress.setRange(0, 0 if percent is None else 100)
+            self.app_progress.setValue(percent or 0)
+
+    def _app_action(self):
+        if self.update_state == "available":
+            self.win.download_update()
+        elif self.update_state == "ready":
+            self.win.restart_for_update()
+
     def update_ytdlp(self):
-        if FROZEN:
-            # A packaged .exe can't pip-install into itself; new builds ship with a newer yt-dlp.
-            if REPO_URL:
-                QDesktopServices.openUrl(QUrl(REPO_URL.rstrip("/") + "/releases/latest"))
-            else:
-                self.win.toast("Download the latest version of the app to get a newer yt-dlp.")
-            return
         self.update_btn.setEnabled(False)
         self.update_btn.setText("Updating…")
         self.proc = QProcess(self)
