@@ -13,7 +13,7 @@ from ..paths import PACKAGE_DIR, USER_THEMES_DIR
 
 BUILTIN_DIR = PACKAGE_DIR / "themes"
 DEFAULT_DARK, DEFAULT_LIGHT = "midnight", "daylight"
-BUILTIN_ORDER = ["midnight", "daylight", "graphite", "forest", "high_contrast"]
+BUILTIN_ORDER = ["midnight", "daylight", "graphite", "forest", "nord", "espresso", "dusk", "lagoon", "high_contrast"]
 ACCENT_PRESETS = ["#7C5CFF", "#3B82F6", "#22D3EE", "#10B981", "#84CC16", "#F59E0B", "#F43F5E", "#EC4899"]
 
 

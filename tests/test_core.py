@@ -124,3 +124,14 @@ class HotkeyParseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThemeFilesTests(unittest.TestCase):
+    def test_builtin_themes_have_every_token(self):
+        import json
+        d = Path(__file__).resolve().parent.parent / "media_downloader" / "themes"
+        keys = set(json.loads((d / "midnight.json").read_text(encoding="utf-8")))
+        for f in d.glob("*.json"):
+            self.assertEqual(set(json.loads(f.read_text(encoding="utf-8"))), keys, f.name)
+        for key in ("nord", "espresso", "dusk", "lagoon"):
+            self.assertTrue((d / f"{key}.json").exists(), key)
