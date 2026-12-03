@@ -6,7 +6,7 @@ Download Instagram reels, YouTube videos and Spotify songs with one hotkey. Open
 - **YouTube** → MP3 (128–320 kbps) or MP4
 - **Spotify** tracks → MP3, by finding the studio version of the song on YouTube (Spotify's own audio is DRM-protected and is never downloaded)
 - Download queue with live progress, speed, ETA, thumbnails, cancel and retry
-- Five themes (Midnight, Daylight, Graphite OLED, Forest, High contrast), an accent colour picker, a "System" mode that follows Windows, and support for your own themes
+- Nine themes (Midnight, Daylight, Graphite OLED, Forest, Nord Frost, Espresso, Lo-fi Dusk, Lagoon, High contrast), an accent colour picker, a "System" mode that follows Windows, and support for your own themes
 - Runs in the tray. The global hotkey works while any app is focused.
 - Searchable download history
 
